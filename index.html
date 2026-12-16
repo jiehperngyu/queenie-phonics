@@ -135,6 +135,8 @@ main{padding:20px 16px 48px}
 @media(max-height:900px) and (min-width:701px){header{padding-top:10px}h1{font-size:32px}.sub{margin:2px 0 8px;font-size:15px}.big-y{font-size:56px}main{padding-top:14px}.bar{margin-bottom:12px}.sp{margin-bottom:14px}.sp-pic{padding:10px}}
 @media(max-width:700px){.grid4,.opts{grid-template-columns:repeat(2,minmax(0,1fr))}.keys{grid-template-columns:repeat(7,minmax(0,1fr))}.sp{grid-template-columns:minmax(0,1fr)}.sp-pic{max-width:190px;margin:0 auto}.slots{justify-content:center}.sp>div:last-child{text-align:center}.slot{height:62px;font-size:32px}.ci{height:88px}.hd-r .big-y{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.foot{max-width:760px;margin:0 auto;padding:8px 20px 32px;text-align:center;color:var(--mute);font-size:14px;line-height:1.6}.foot p{margin:0 0 8px}
+.foot button{border:2px solid var(--line);border-radius:999px;background:transparent;font-size:14px;padding:8px 16px;min-height:44px}
 </style>
 </head>
 <body>
@@ -144,6 +146,7 @@ main{padding:20px 16px 48px}
   <nav aria-label="選單"></nav>
 </div></header>
 <main><div class="wrap" id="stage"></div></main>
+<footer class="foot"><p id="stmsg"></p><button id="stbtn"></button></footer>
 <script>
 {
 /* ===== 課程設定：新增一課就在 LESSONS 加一筆，並在 PIC 加圖、在 audio/ 加錄音 ===== */
@@ -298,7 +301,7 @@ let DB={done:{},tests:[]};try{DB=Object.assign(DB,JSON.parse(localStorage.getIte
 const save=()=>{try{localStorage.setItem(STORE,JSON.stringify(DB))}catch(e){}};
 if(!DB.v){for(const k in DB.done)DB.done[k]=DB.done[k].filter(i=>i!==2).map(i=>i>2?i-1:i);DB.v=2;save()}
 const doneOf=id=>DB.done[id]||(DB.done[id]=[]);
-const mark=(id,i)=>{const d=doneOf(id);if(!d.includes(i))d.push(i);save()};
+const mark=(id,i)=>{track('完成關卡',{關卡:stageName(id,i)});const d=doneOf(id);if(!d.includes(i))d.push(i);save()};
 
 /* ===== 拼字元件（課程與考試共用）：字母拖到格子 ===== */
 let SP=null,kd=null,over=null;
@@ -309,7 +312,7 @@ function spellWidget(host,word,{hint=true,once=false,onDone}){
   const me={slots,lock:false,put(s,c,h){s.textContent=c;s.className='slot f'+(h?' hint':'');check()}};
   function check(){const ss=all();if(ss.some(s=>!s.textContent))return;
     if(ss.every((s,i)=>s.textContent.toLowerCase()===word[i].toLowerCase())){me.lock=true;slots.classList.add('good');tone(true);later(()=>say(word),250);onDone(true);return}
-    ss.forEach((s,i)=>{if(s.textContent.toLowerCase()!==word[i].toLowerCase())s.classList.add('bad')});slots.classList.add('shake');later(()=>slots.classList.remove('shake'),450);tone(false);
+    ss.forEach((s,i)=>{if(s.textContent.toLowerCase()!==word[i].toLowerCase())s.classList.add('bad')});slots.classList.add('shake');later(()=>slots.classList.remove('shake'),450);tone(false);if(!once)miss(word,'拼字挑戰');
     if(once){me.lock=true;host.querySelector('.answer').innerHTML='正確答案：'+hi(word);later(()=>say(word),500);onDone(false)}}
   host.onclick=e=>{if(me.lock)return;const t=e.target.closest('[data-t]'),s=e.target.closest('.slot');
     if(t&&t.dataset.t==='clr')all().forEach(x=>{x.textContent='';x.className='slot'});
@@ -332,15 +335,15 @@ const STAGES=[{n:'認識單字',run:learn},{n:'聽音選圖',run:listen},{n:'連
 let V={};
 function header(big,sub,lc){$('#bigl').innerHTML=big;$('#sub').textContent=sub;document.documentElement.style.setProperty('--lc',lc||'#ff5a5f')}
 function goHome(){reset();V={};header('A<span>bc</span>',GROUPS.map(g=>LESSONS.filter(l=>l.group===g.id).map(l=>l.group==='c'?l.big.slice(0,l.id==='qu'?2:1):l.big).join(' · ')).filter(Boolean).join('  ｜  '));$('nav').innerHTML='';renderHome($('#stage'));scrollTo({top:0})}
-function goLesson(L,i){reset();V={L,i};header(`${L.big[0]}<span>${L.big.slice(1)}</span>`,L.words.map(o=>o.w).join(' · '),L.color);
+function goLesson(L,i){reset();V={L,i};missed.clear();track('進入關卡',{關卡:stageName(L.id,i)});header(`${L.big[0]}<span>${L.big.slice(1)}</span>`,L.words.map(o=>o.w).join(' · '),L.color);
   const d=doneOf(L.id);$('nav').innerHTML=`<button class="back" data-a="home">← 所有課程</button>`+STAGES.map((s,k)=>`<button data-i="${k}" aria-current="${k===i}" class="${d.includes(k)?'done':''}"><b>${d.includes(k)?'✓':k}</b>${s.n}</button>`).join('');
   STAGES[i].run($('#stage'),L);scrollTo({top:0})}
-function goTest(cfg){reset();V={test:true};header('A<span>bc</span>','混合考試','#ff5a5f');$('nav').innerHTML=`<button class="back" data-a="home">← 所有課程</button><button aria-current="true"><b>✎</b>混合考試</button>`;(cfg?testRun:testSetup)($('#stage'),cfg);scrollTo({top:0})}
+function goTest(cfg){reset();V={test:true};missed.clear();if(cfg)track('開始考試',{範圍:cfg.label||'未標示'});header('A<span>bc</span>','混合考試','#ff5a5f');$('nav').innerHTML=`<button class="back" data-a="home">← 所有課程</button><button aria-current="true"><b>✎</b>混合考試</button>`;(cfg?testRun:testSetup)($('#stage'),cfg);scrollTo({top:0})}
 $('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='home')return goHome();if(b.dataset.i!=null&&V.L)goLesson(V.L,+b.dataset.i)};
 $('#snd').onclick=()=>{const m=$('#sndmsg'),w=V.L?V.L.words[0].w:'yellow';m.textContent='播放中…';say(w).then(()=>{let ws='';try{ws=getAC().state}catch(e){ws='無'}m.textContent=(lastSound==='OK'?`聲音已送出：應該會聽到「${w}」。聽不到請檢查音量／藍牙。`:'播放失敗：'+lastSound)+'（代碼 '+lastSound+'／'+ws+'）'})};
 function win(text){const L=V.L,i=V.i;mark(L.id,i);const last=i===STAGES.length-1;
   $('nav').querySelector(`[data-i="${i}"]`)?.classList.add('done');tone(true);
-  const d=document.createElement('div');d.className='win';d.innerHTML=`<div><div class="stars">★★★</div><h2>太棒了，Queenie！</h2><p>${text}</p><div class="row"><button class="btn ghost" data-a="again">再玩一次</button><button class="btn" data-a="${last?'home':'next'}">${last?'回到所有課程':'下一關 →'}</button></div></div>`;
+  const d=document.createElement('div');d.className='win';d.innerHTML=`<div><div class="stars">★★★</div><h2>太棒了！</h2><p>${text}</p><div class="row"><button class="btn ghost" data-a="again">再玩一次</button><button class="btn" data-a="${last?'home':'next'}">${last?'回到所有課程':'下一關 →'}</button></div></div>`;
   d.onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a==='again')goLesson(L,i);if(a==='next')goLesson(L,i+1);if(a==='home')goHome()};document.body.append(d);later(()=>say(last?'Wonderful! You did it!':'Great job!',.9),350)}
 
 /* ===== 首頁：選課 ===== */
@@ -376,7 +379,7 @@ function listen(box,L){
   grid.onclick=e=>{const b=e.target.closest('.pic');if(!b||b.disabled||lock)return;
     if(b.dataset.w===order[r].w){lock=true;b.classList.add('ok');b.querySelector('.lab').innerHTML=hi(b.dataset.w);tone(true);later(()=>say(b.dataset.w),250);
       later(()=>{lock=false;r++;if(r<N)round();else{dt.innerHTML=dots(N,N);win(`${N} 個單字都聽對了！`)}},1600)}
-    else{b.classList.add('no');b.disabled=true;tone(false);later(()=>say(order[r].w),450)}};
+    else{b.classList.add('no');b.disabled=true;tone(false);miss(order[r].w,'聽音選圖');later(()=>say(order[r].w),450)}};
   round();
 }
 
@@ -398,7 +401,7 @@ function connect(box,L){
   function pair(a,b){if(a.dataset.s===b.dataset.s)return;const l=a.dataset.s==='L'?a:b,r=l===a?b:a;
     if(l.dataset.w===r.dataset.w){made.push(l.dataset.w);l.classList.add('ok');r.classList.add('ok');tmp=null;draw();tone(true);later(()=>say(l.dataset.w),200);
       if(made.length===groups[gi].length){if(gi<G-1)later(()=>{gi++;setup()},1300);else later(()=>win('連連看全部連對了！'),1100)}}
-    else{tone(false);tmp=[pt(l),pt(r),'#b9b1cc',true];draw();[l,r].forEach(x=>x.classList.add('shake'));later(()=>{[l,r].forEach(x=>x.classList.remove('shake'));tmp=null;draw()},550)}}
+    else{tone(false);miss(l.dataset.w,'連連看');tmp=[pt(l),pt(r),'#b9b1cc',true];draw();[l,r].forEach(x=>x.classList.add('shake'));later(()=>{[l,r].forEach(x=>x.classList.remove('shake'));tmp=null;draw()},550)}}
   const down=e=>{const b=e.target.closest('.ci');if(!b||b.classList.contains('ok'))return;e.preventDefault();drag={el:b,x:e.clientX,y:e.clientY,moved:false};if(b.dataset.s==='R')say(b.dataset.w)};
   const move=e=>{if(!drag)return;if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>8)drag.moved=true;if(!drag.moved)return;const c=cx.getBoundingClientRect();tmp=[pt(drag.el),[e.clientX-c.left,e.clientY-c.top],'#7a6f80',true];draw()};
   const up=e=>{if(!drag)return;const d=drag;drag=null;if(e.type==='pointercancel'){tmp=null;draw();return}const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.ci');
@@ -443,7 +446,7 @@ function testRun(box,cfg){
   const Q=qs.map((w,i)=>({w,type:types[i]}));let i=0,score=0,wrong=[];
   box.innerHTML=`<div class="bar"><p class="tip" id="qn"></p><div class="pbar"><i></i></div></div><div id="q"></div>`;
   const qn=box.querySelector('#qn'),pb=box.querySelector('.pbar i'),qb=box.querySelector('#q');
-  const ans=ok=>{if(ok)score++;else wrong.push(Q[i].w);later(()=>{i++;next()},ok?1300:2400)};
+  const ans=ok=>{if(ok)score++;else{wrong.push(Q[i].w);miss(Q[i].w,'混合考試')}later(()=>{i++;next()},ok?1300:2400)};
   function next(){if(i>=T)return result();const q=Q[i],w=q.w;qn.textContent=`第 ${i+1} / ${T} 題`;pb.style.width=(i/T*100)+'%';SP=null;
     if(q.type==='listen'){qb.innerHTML=`<p class="tip" style="text-align:center">聽發音，點出正確的圖片</p><div class="center"><button class="speak big" id="hear">${SPK}聽單字</button></div><div class="grid4">${shuffle([w,...others(w,cfg.words)]).map(x=>`<button class="pic" data-w="${x}">${PIC[x]}</button>`).join('')}</div>`;
       later(()=>say(w),350);qb.querySelector('#hear').onclick=()=>say(w);
@@ -456,7 +459,7 @@ function testRun(box,cfg){
     scrollTo({top:0})}
   function result(){SP=null;pb.style.width='100%';qn.textContent='考完了！';
     const p=score/T,st=p>=.9?3:p>=.7?2:1,now=new Date(),d=`${now.getMonth()+1}/${now.getDate()} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-    DB.tests.unshift({d,l:cfg.label||'',s:score,n:T});DB.tests=DB.tests.slice(0,30);save();
+    DB.tests.unshift({d,l:cfg.label||'',s:score,n:T});DB.tests=DB.tests.slice(0,30);save();track('完成考試',{範圍:cfg.label||'未標示',答對率:Math.round(p*100)});
     const uw=[...new Set(wrong)];
     qb.innerHTML=`<div class="panel score"><div class="stars">${'★'.repeat(st)}<s>${'★'.repeat(3-st)}</s></div><div class="big">${score} / ${T}</div><p class="tip">${p===1?'全部答對，太厲害了！':p>=.7?'很棒！再複習一下錯的就更好了':'加油！先練習錯的單字再考一次'}</p></div>
     ${uw.length?`<div class="panel"><h2>答錯的單字（點一下聽發音）</h2><div class="wrong">${uw.map(w=>`<button class="pic" data-w="${w}">${PIC[w]}<span class="lab" style="--len:${w.length}">${hi(w)}</span><small>${BYW[w].zh}</small></button>`).join('')}</div></div>`:''}
@@ -466,6 +469,35 @@ function testRun(box,cfg){
     later(()=>{tone(p>=.7);if(p>=.7)say(p===1?'Wonderful! You did it!':'Great job!',.9)},300)}
   next();
 }
+
+/* ===== 匿名使用統計（Umami）：只送課程、關卡、單字、分數和裝置類型，不送任何個人資料 ===== */
+const UMAMI_ID='eb1d56a8-effc-4a30-9e40-49ad91cc3f0f',UMAMI_DOMAIN='jiehperngyu.github.io',VKEY='qp-visitor-id',OFFKEY='umami.disabled';
+const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+let statsOff=!!LS.get(OFFKEY),statsState='none',queue=[];
+const missed=new Set();
+function stageName(id,i){const l=LESSONS.find(l=>l.id===id);return (l?l.big:id)+' '+STAGES[i].n}
+function send(f){try{Promise.resolve(f(window.umami)).catch(()=>{})}catch(e){}}
+function track(name,data){if(statsOff||statsState==='fail')return;const f=u=>u.track(name,data);if(statsState==='ready')send(f);else if(queue.length<200)queue.push(f)}
+/* 同一輪裡，同一個單字答錯只記一次 */
+function miss(w,where){const k=where+w;if(missed.has(k))return;missed.add(k);track('答錯單字',{單字:w,題型:where})}
+/* iPad 的 Safari 會自稱是 Mac，所以用觸控點數判斷 */
+function deviceType(){const a=navigator.userAgent,t=navigator.maxTouchPoints||0;
+  if(/iPad/.test(a)||(/Macintosh/.test(a)&&t>1))return 'iPad';if(/iPhone|iPod/.test(a))return 'iPhone';
+  if(/Android/.test(a))return /Mobile/.test(a)?'Android 手機':'Android 平板';if(/Macintosh/.test(a))return 'Mac';if(/Windows/.test(a))return 'Windows';if(/CrOS/.test(a))return 'Chromebook';return '其他'}
+function visitorId(){let v=LS.get(VKEY);if(!v){v=window.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,12);LS.set(VKEY,v)}return LS.get(VKEY)?v:''}
+function loadStats(){if(statsOff||statsState!=='none')return;
+  if(location.hostname!==UMAMI_DOMAIN){statsState='fail';return}
+  statsState='loading';const id=visitorId(),s=document.createElement('script');s.src='https://cloud.umami.is/script.js';s.dataset.websiteId=UMAMI_ID;s.dataset.domains=UMAMI_DOMAIN;if(id)s.dataset.distinctId=id;
+  s.onload=()=>{if(!window.umami){statsState='fail';queue=[];return}statsState='ready';const q=queue;queue=[];if(statsOff)return;
+    const d={裝置:deviceType()};send(u=>id?u.identify(id,d):u.identify(d));q.forEach(send)};
+  s.onerror=()=>{statsState='fail';queue=[]};document.head.append(s)}
+/* 使用時間：畫面開著、而且 2 分鐘內有操作才計時，每滿 1 分鐘送一次 */
+let activeSec=0,lastTouch=Date.now();
+['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{lastTouch=Date.now()},{capture:true,passive:true}));
+setInterval(()=>{if(document.visibilityState!=='visible'||Date.now()-lastTouch>120000)return;activeSec+=5;if(activeSec>=60){activeSec=0;track('使用1分鐘',{位置:V.L?stageName(V.L.id,V.i):V.test?'混合考試':'首頁'})}},5000);
+function showStats(){$('#stmsg').textContent=statsOff?'這台裝置目前不參加使用統計。':'本站會匿名統計使用情況（練習的關卡、答錯的單字、使用時間、裝置類型），用來改進教材，不會收集姓名等個人資料。統計服務：Umami。';$('#stbtn').textContent=statsOff?'重新參加統計':'不參加統計'}
+$('#stbtn').onclick=()=>{statsOff=!statsOff;if(statsOff){LS.set(OFFKEY,'1');LS.del(VKEY);queue=[]}else{LS.del(OFFKEY);loadStats()}showStats()};
+showStats();loadStats();
 
 goHome();
 }
